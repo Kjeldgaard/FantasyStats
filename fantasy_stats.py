@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 
 import pandas as pd
-from pandas.core.frame import DataFrame
-from numpy import nan
 from espn_api.football import League
 from natsort import natsort_keygen
+from numpy import nan
+from pandas.core.frame import DataFrame
 
 
 class FantasyStats:
@@ -218,6 +218,7 @@ class FantasyStats:
         if players is None:
             return []
 
+        last_week = self.league.current_week - 1
         players_stats = []
         for player in players:
             if player.total_points == 0 and player.projected_total_points == 0:
@@ -243,6 +244,9 @@ class FantasyStats:
             player_stats.append(projected_total_point_per_week)
             player_score = self._get_player_score(player.stats)
             player_stats.append(player_score)
+            # Week 0 holds the season total. A bye has no weekly score.
+            last_stats = player.stats.get(last_week, {}) if last_week > 0 else {}
+            player_stats.append(last_stats.get("points", "-"))
             player_stats.append(player_score - projected_total_point_per_week)
             players_stats.append(player_stats)
         return players_stats
@@ -266,6 +270,7 @@ class FantasyStats:
                 "Position",
                 "Projected Points",
                 "Total Points",
+                "Last Week",
                 "Diff",
             ],
         )
@@ -274,11 +279,11 @@ class FantasyStats:
 
     def _get_player_score(self, player_stats) -> int:
         score = 0
-        for week in player_stats.keys():
+        for week, stats in player_stats.items():
             if week == 0:
                 # Week 0 corresponds to 'Total'
                 continue
-            score += player_stats[week].get("points")
+            score += stats.get("points", 0)
         return score
 
     def _add_draft_info(self, players) -> DataFrame:
@@ -430,7 +435,14 @@ class FantasyStats:
         )
         top_players = self._add_draft_info(top_players)
         return top_players[
-            ["Player Name", "Drafted by", "Draft Round", "Current Team", "Total Points"]
+            [
+                "Player Name",
+                "Drafted by",
+                "Draft Round",
+                "Current Team",
+                "Total Points",
+                "Last Week",
+            ]
         ].to_html(index=False, classes="my_style")
 
     def get_perfect_record(self) -> str:
